@@ -4,6 +4,7 @@ from pathlib import Path
 import psycopg2
 import requests
 from dotenv import load_dotenv
+from quality_checks import run_quality_checks
 
 # โหลดค่าตัวแปรจากไฟล์ .env
 load_dotenv()
@@ -28,16 +29,15 @@ def get_connection():
     return psycopg2.connect(DATABASE_URL)
 
 
-def init_database(conn):
-    """สร้างตารางในฐานข้อมูลจากไฟล์ sql/init_db.sql"""
-    sql_path = Path(__file__).resolve().parent.parent / "sql" / "init_db.sql"
+def execute_sql_file(conn, filename: str):
+    """รันคำสั่ง SQL จากไฟล์ในโฟลเดอร์ sql/"""
+    sql_path = Path(__file__).resolve().parent.parent / "sql" / filename
     with open(sql_path, "r", encoding="utf-8") as file:
-        schema_sql = file.read()
+        sql_script = file.read()
 
     with conn.cursor() as cur:
-        cur.execute(schema_sql)
+        cur.execute(sql_script)
     conn.commit()
-    print("✅ ตรวจสอบและสร้างตารางฐานข้อมูลเรียบร้อย")
 
 
 def load_assets(conn):
@@ -132,26 +132,34 @@ def run_pipeline():
     print("🚀 เริ่มรัน Multi-Source Market Data ETL Pipeline...")
     conn = get_connection()
     try:
-        init_database(conn)
+        # 1. สร้างตารางฐานข้อมูล
+        execute_sql_file(conn, "init_db.sql")
+        print("✅ ตรวจสอบและสร้างตารางฐานข้อมูลเรียบร้อย")
         load_assets(conn)
 
+        # 2. ดึงและบันทึกข้อมูลราคา
         total_rows = 0
-
-        # 1. ดึงข้อมูลจาก Binance Public Data API
         for symbol, name, _, _ in BINANCE_ASSETS:
             print(f"📥 กำลังดึงข้อมูล: {name} ({symbol})")
             records = extract_binance_prices(symbol, days=30)
             load_prices(conn, records)
             total_rows += len(records)
 
-        # 2. ดึงข้อมูลจาก Frankfurter Forex API
         for symbol, name, _, _, base, target in FOREX_ASSETS:
             print(f"📥 กำลังดึงข้อมูล: {name} ({symbol})")
             records = extract_forex_prices(symbol, base, target, days=30)
             load_prices(conn, records)
             total_rows += len(records)
 
-        print(f"🎉 เสร็จสิ้น! บันทึก/อัปเดตข้อมูลทั้งหมด {total_rows} แถวเรียบร้อย")
+        print(f"💾 บันทึก/อัปเดตข้อมูลทั้งหมด {total_rows} แถวเรียบร้อย")
+
+        # 3. สร้าง/อัปเดต SQL Analytics Views
+        execute_sql_file(conn, "analytics_views.sql")
+        print("📊 สร้าง SQL Analytics Views เรียบร้อย")
+
+        # 4. ตรวจสอบคุณภาพข้อมูล
+        run_quality_checks(conn)
+
     finally:
         conn.close()
 
