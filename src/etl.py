@@ -5,6 +5,8 @@ import psycopg2
 import requests
 from dotenv import load_dotenv
 from quality_checks import run_quality_checks
+from alerts import send_market_alerts
+
 
 # โหลดค่าตัวแปรจากไฟล์ .env
 load_dotenv()
@@ -159,6 +161,10 @@ def run_pipeline():
 
         # 4. ตรวจสอบคุณภาพข้อมูล
         run_quality_checks(conn)
+
+        # 5. ส่งแจ้งเตือนสรุปตลาดและราคาผันผวน
+        send_market_alerts(conn)
+
 
     finally:
         conn.close()
