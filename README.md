@@ -77,7 +77,7 @@ market-price-tracker/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/YOUR_GITHUB_USERNAME/market-price-tracker.git
+git clone https://github.com/sutthirakdithongoon/market-price-tracker.git
 cd market-price-tracker
 
 # 2. Install dependencies
